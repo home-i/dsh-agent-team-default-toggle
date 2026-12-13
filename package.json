@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-agent-team-default-toggle",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Choose the default Agent Teams mode for new root Sessions.",
   "repository": {
