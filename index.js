@@ -53,7 +53,7 @@ const contribution = {
   invocations,
 }
 
-/** Host operations behind the Plugins page's Agent Teams default switch. */
+/** Host operations behind the General Settings Agent Teams default switch. */
 export default class AgentTeamDefaultToggle extends TypertRemoteService {
   static inject = ['configEditor', 'typert']
 

@@ -5,7 +5,6 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const PACKAGE_NAME = '@local/dsh-agent-team-default-toggle'
     const SERVICE_KEY = 'agentTeamDefaultToggle'
-    const TEAM_PACKAGE = '@deepseek-ai/dsh-agent-team'
     const LOCALE_NAMESPACE = 'agentTeamDefaultToggle'
 
     function booleanCodec() {
@@ -47,85 +46,156 @@ window.__ModuleLoader__.load({
 
     const dictionaries = {
       en: {
-        summary: 'Choose whether new root Sessions start with Agent Teams enabled.',
-        label: 'Enable Agent Teams by default for new Sessions',
-        hint: 'This affects new root Sessions and ordinary forks. Saved choices in existing Sessions are preserved.',
+        title: 'Agent Teams for new Sessions',
+        hint: 'Applies only to new root Sessions and ordinary forks. Existing Sessions are unchanged.',
         loading: 'Reading the current default…',
         loadFailed: 'Could not read the current default.',
         saveFailed: 'Could not save the Agent Teams default.',
+        ownerRequired: 'Only the profile owner can change this setting.',
+        retryLoad: 'Reload saved value',
+        retrySave: 'Retry save',
       },
       zh: {
-        summary: '选择新建根 Session 是否默认开启智能体团队。',
-        label: '新建 Session 默认开启智能体团队',
-        hint: '设置适用于新建根 Session 和普通分叉；已有 Session 中保存的选择不会改变。',
+        title: '新会话的智能体团队默认值',
+        hint: '仅影响新建根 Session 和普通分叉，不会更改当前或已有会话。',
         loading: '正在读取当前默认设置…',
         loadFailed: '无法读取当前默认设置。',
         saveFailed: '无法保存智能体团队默认设置。',
+        ownerRequired: '只有 profile 所有者可以更改此设置。',
+        retryLoad: '重新读取已保存的设置',
+        retrySave: '重试保存',
       },
     }
 
-    function DefaultTogglePage(props) {
-      const { view, t, getDefaultEnabled, setDefaultEnabled } = props
+    function DefaultToggleSetting(props) {
+      const { t, getDefaultEnabled, setDefaultEnabled } = props
       const [enabled, setEnabled] = React.useState(false)
       const [loading, setLoading] = React.useState(true)
+      const [ready, setReady] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState('')
+      const [failureKind, setFailureKind] = React.useState('')
+      const [retryEnabled, setRetryEnabled] = React.useState(false)
+      const titleId = React.useId()
+      const hintId = React.useId()
+      const active = React.useRef(true)
+
+      const ownerError = result => result?.error?.code === 'agent-team-default-toggle/owner-required'
+
+      const readDefault = React.useCallback(async () => {
+        setLoading(true)
+        setError('')
+        setFailureKind('')
+        try {
+          const result = await getDefaultEnabled()
+          if (!active.current) return
+          if (result.ok) {
+            setEnabled(result.value)
+            setReady(true)
+          } else {
+            setReady(false)
+            const isOwnerError = ownerError(result)
+            setFailureKind(isOwnerError ? 'owner' : 'load')
+            setError(t(isOwnerError ? 'ownerRequired' : 'loadFailed'))
+          }
+        } catch {
+          if (!active.current) return
+          setReady(false)
+          setFailureKind('load')
+          setError(t('loadFailed'))
+        } finally {
+          if (active.current) setLoading(false)
+        }
+      }, [getDefaultEnabled, t])
 
       React.useEffect(() => {
-        if (view === 'summary') return undefined
-        let active = true
-        Promise.resolve()
-          .then(() => getDefaultEnabled())
-          .then(result => {
-            if (!active) return
-            if (result.ok) {
-              setEnabled(result.value)
-              setError('')
-            } else {
-              setError(result.error?.message || t('loadFailed'))
-            }
-          })
-          .catch(cause => {
-            if (active) setError(cause instanceof Error ? cause.message : t('loadFailed'))
-          })
-          .finally(() => { if (active) setLoading(false) })
-        return () => { active = false }
-      }, [getDefaultEnabled, t, view])
+        active.current = true
+        void readDefault()
+        return () => { active.current = false }
+      }, [readDefault])
 
-      if (view === 'summary') return t('summary')
-
-      const change = async event => {
-        const next = event.currentTarget.checked
+      const saveDefault = React.useCallback(async next => {
         setBusy(true)
         setError('')
+        setFailureKind('')
         try {
           const result = await setDefaultEnabled(next)
-          if (result.ok) setEnabled(result.value)
-          else setError(result.error?.message || t('saveFailed'))
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : t('saveFailed'))
+          if (!active.current) return
+          if (result.ok) {
+            setEnabled(result.value)
+            setReady(true)
+          } else {
+            const isOwnerError = ownerError(result)
+            setFailureKind(isOwnerError ? 'owner' : 'save')
+            if (!isOwnerError) setRetryEnabled(next)
+            setError(t(isOwnerError ? 'ownerRequired' : 'saveFailed'))
+          }
+        } catch {
+          if (!active.current) return
+          setFailureKind('save')
+          setRetryEnabled(next)
+          setError(t('saveFailed'))
         } finally {
-          setBusy(false)
+          if (active.current) setBusy(false)
         }
-      }
+      }, [setDefaultEnabled, t])
 
-      return h('div', { style: { display: 'grid', gap: 8, padding: '12px 0' } },
-        h('label', {
-          style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, cursor: busy || loading ? 'default' : 'pointer' },
+      const retry = failureKind === 'save'
+        ? () => { void saveDefault(retryEnabled) }
+        : () => { void readDefault() }
+      const retryLabel = failureKind === 'save' ? t('retrySave') : t('retryLoad')
+      const change = () => { void saveDefault(!enabled) }
+
+      return h('div', {
+        style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, padding: '16px 0', minWidth: 0 },
+      },
+      h('div', { style: { minWidth: 0 } },
+        h('div', { id: titleId, style: { fontSize: 14, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)' } }, t('title')),
+        h('div', { id: hintId, style: { marginTop: 4, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' } }, t('hint')),
+        loading ? h('div', { role: 'status', style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('loading')) : null,
+        error ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' } },
+          h('span', { role: 'alert', style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, error),
+          failureKind === 'owner' ? null : h('button', {
+            type: 'button', disabled: loading || busy, onClick: retry,
+            style: { border: 0, padding: 0, background: 'transparent', color: 'var(--dsw-alias-brand-primary)', font: 'inherit', cursor: loading || busy ? 'default' : 'pointer' },
+          }, retryLabel),
+        ) : null,
+      ),
+      h('button', {
+        type: 'button',
+        role: 'switch',
+        'aria-labelledby': titleId,
+        'aria-describedby': hintId,
+        'aria-checked': enabled,
+        disabled: !ready || loading || busy,
+        onClick: change,
+        style: {
+          position: 'relative',
+          width: 36,
+          height: 20,
+          padding: 0,
+          flex: '0 0 auto',
+          border: '1px solid var(--dsw-alias-border-l1)',
+          borderRadius: 999,
+          background: enabled ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
+          cursor: !ready || loading || busy ? 'default' : 'pointer',
+          opacity: !ready || loading || busy ? 0.55 : 1,
+          transition: 'background 140ms ease, opacity 140ms ease',
         },
-        h('span', null, t('label')),
-        h('input', {
-          type: 'checkbox',
-          role: 'switch',
-          checked: enabled,
-          'aria-checked': enabled,
-          disabled: loading || busy,
-          onChange: change,
-          style: { accentColor: 'var(--dsw-alias-accent, #6688a8)', width: 18, height: 18, flex: '0 0 auto' },
-        })),
-        h('p', { style: { margin: 0, opacity: 0.76, fontSize: 13, lineHeight: 1.5 } }, t('hint')),
-        loading ? h('p', { role: 'status', style: { margin: 0, fontSize: 13 } }, t('loading')) : null,
-        error ? h('p', { role: 'alert', style: { margin: 0, color: 'var(--dsw-alias-danger, #b42318)', fontSize: 13 } }, error) : null,
+      }, h('span', {
+        'aria-hidden': true,
+        style: {
+          position: 'absolute',
+          top: 2,
+          left: enabled ? 18 : 2,
+          width: 14,
+          height: 14,
+          borderRadius: '50%',
+          background: 'var(--dsw-alias-bg-base)',
+          transition: 'left 140ms ease',
+        },
+      }),
+      ),
       )
     }
 
@@ -139,15 +209,16 @@ window.__ModuleLoader__.load({
         const remote = ctx.get(`remote.${SERVICE_KEY}`)
         const getDefaultEnabled = () => remote.getDefaultEnabled()
         const setDefaultEnabled = enabled => remote.setDefaultEnabled(enabled)
-        ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
-          name: 'plugins.row.config',
-          key: `${TEAM_PACKAGE}#agent-team`,
+        ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+          name: 'settings.general.item',
+          id: 'agent-team-default-toggle',
+          order: 60,
           locale: LOCALE_NAMESPACE,
           inject: () => ({
             getDefaultEnabled,
             setDefaultEnabled,
           }),
-        }, DefaultTogglePage))
+        }, DefaultToggleSetting))
       },
     }
   },
