@@ -1,0 +1,3 @@
+- insert:
+    - id: agent-team-default-toggle
+      name: '@local/dsh-agent-team-default-toggle'
