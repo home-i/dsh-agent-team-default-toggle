@@ -68,7 +68,7 @@ window.__ModuleLoader__.load({
     }
 
     function DefaultToggleSetting(props) {
-      const { t, getDefaultEnabled, setDefaultEnabled } = props
+      const { view, t, getDefaultEnabled, setDefaultEnabled } = props
       const [enabled, setEnabled] = React.useState(false)
       const [loading, setLoading] = React.useState(true)
       const [ready, setReady] = React.useState(false)
@@ -209,10 +209,9 @@ window.__ModuleLoader__.load({
         const remote = ctx.get(`remote.${SERVICE_KEY}`)
         const getDefaultEnabled = () => remote.getDefaultEnabled()
         const setDefaultEnabled = enabled => remote.setDefaultEnabled(enabled)
-        ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-          name: 'settings.general.item',
-          id: 'agent-team-default-toggle',
-          order: 60,
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: PACKAGE_NAME,
           locale: LOCALE_NAMESPACE,
           inject: () => ({
             getDefaultEnabled,
