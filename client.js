@@ -49,6 +49,7 @@ window.__ModuleLoader__.load({
         title: 'Agent Teams for new Sessions',
         hint: 'Applies only to new root Sessions and ordinary forks. Existing Sessions are unchanged.',
         loading: 'Reading the current default…',
+        saving: 'Saving the Agent Teams default…',
         loadFailed: 'Could not read the current default.',
         saveFailed: 'Could not save the Agent Teams default.',
         ownerRequired: 'Only the profile owner can change this setting.',
@@ -59,6 +60,7 @@ window.__ModuleLoader__.load({
         title: '新会话的智能体团队默认值',
         hint: '仅影响新建根 Session 和普通分叉，不会更改当前或已有会话。',
         loading: '正在读取当前默认设置…',
+        saving: '正在保存智能体团队默认设置…',
         loadFailed: '无法读取当前默认设置。',
         saveFailed: '无法保存智能体团队默认设置。',
         ownerRequired: '只有 profile 所有者可以更改此设置。',
@@ -68,7 +70,7 @@ window.__ModuleLoader__.load({
     }
 
     function DefaultToggleSetting(props) {
-      const { view, t, getDefaultEnabled, setDefaultEnabled } = props
+      const { t, getDefaultEnabled, setDefaultEnabled } = props
       const [enabled, setEnabled] = React.useState(false)
       const [loading, setLoading] = React.useState(true)
       const [ready, setReady] = React.useState(false)
@@ -126,6 +128,7 @@ window.__ModuleLoader__.load({
             setReady(true)
           } else {
             const isOwnerError = ownerError(result)
+            if (isOwnerError) setReady(false)
             setFailureKind(isOwnerError ? 'owner' : 'save')
             if (!isOwnerError) setRetryEnabled(next)
             setError(t(isOwnerError ? 'ownerRequired' : 'saveFailed'))
@@ -153,6 +156,7 @@ window.__ModuleLoader__.load({
         h('div', { id: titleId, style: { fontSize: 14, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)' } }, t('title')),
         h('div', { id: hintId, style: { marginTop: 4, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' } }, t('hint')),
         loading ? h('div', { role: 'status', style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('loading')) : null,
+        busy ? h('div', { role: 'status', style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('saving')) : null,
         error ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' } },
           h('span', { role: 'alert', style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, error),
           failureKind === 'owner' ? null : h('button', {
@@ -161,7 +165,7 @@ window.__ModuleLoader__.load({
           }, retryLabel),
         ) : null,
       ),
-      h('button', {
+      ready ? h('button', {
         type: 'button',
         role: 'switch',
         'aria-labelledby': titleId,
@@ -195,7 +199,7 @@ window.__ModuleLoader__.load({
           transition: 'left 140ms ease',
         },
       }),
-      ),
+      ) : null,
       )
     }
 

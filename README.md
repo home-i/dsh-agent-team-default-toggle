@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-在 DSH 的 **Plugins** 页面打开 **Agent Teams default** 插件详情，配置页会直接显示“新会话的智能体团队默认值”开关。设置保存到当前 profile；Host 会保留 Agent Teams 行上的其他配置。
+在 DSH 的 **Plugins** 页面打开 **智能体团队默认设置** 插件详情，配置页会直接显示“新会话的智能体团队默认值”开关。设置保存到当前 profile；Host 会保留 Agent Teams 行上的其他配置。
 
 此插件面向已经包含 Agent Teams 和配置编辑服务的标准 DSH base profile。插件未启用时，不会修改任何 profile 配置。
 
