@@ -128,7 +128,6 @@ window.__ModuleLoader__.load({
             setReady(true)
           } else {
             const isOwnerError = ownerError(result)
-            if (isOwnerError) setReady(false)
             setFailureKind(isOwnerError ? 'owner' : 'save')
             if (!isOwnerError) setRetryEnabled(next)
             setError(t(isOwnerError ? 'ownerRequired' : 'saveFailed'))
@@ -148,6 +147,7 @@ window.__ModuleLoader__.load({
         : () => { void readDefault() }
       const retryLabel = failureKind === 'save' ? t('retrySave') : t('retryLoad')
       const change = () => { void saveDefault(!enabled) }
+      const switchDisabled = !ready || loading || busy || failureKind === 'owner'
 
       return h('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, padding: '16px 0', minWidth: 0 },
@@ -171,7 +171,7 @@ window.__ModuleLoader__.load({
         'aria-labelledby': titleId,
         'aria-describedby': hintId,
         'aria-checked': enabled,
-        disabled: !ready || loading || busy,
+        disabled: switchDisabled,
         onClick: change,
         style: {
           position: 'relative',
@@ -182,8 +182,8 @@ window.__ModuleLoader__.load({
           border: '1px solid var(--dsw-alias-border-l1)',
           borderRadius: 999,
           background: enabled ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
-          cursor: !ready || loading || busy ? 'default' : 'pointer',
-          opacity: !ready || loading || busy ? 0.55 : 1,
+          cursor: switchDisabled ? 'default' : 'pointer',
+          opacity: switchDisabled ? 0.55 : 1,
           transition: 'background 140ms ease, opacity 140ms ease',
         },
       }, h('span', {

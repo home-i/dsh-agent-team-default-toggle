@@ -10,7 +10,7 @@
 
 ## How it works
 
-The bundle contributes a bilingual configuration page to its own **Plugins** detail view. Its owner-only Host operation updates the Agent Teams row through DSH's `configEditor.editRow`, preserving other fields such as `maxTasks`. The Agent Teams package applies the default only when a newly created root Session has no saved Team mode.
+The bundle contributes a bilingual configuration page to its own **Plugins** detail view. Open the **Agent Teams default** bundle to find **Agent Teams for new Sessions**. Its owner-only Host operation updates the Agent Teams row through DSH's `configEditor.editRow`, preserving other fields such as `maxTasks`. The Agent Teams package applies the default only when a newly created root Session has no saved Team mode.
 
 ## Compatibility
 
