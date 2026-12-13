@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent Teams default",
-    "description": "Choose whether new root Sessions start with Agent Teams enabled."
+    "description": "Open Settings → Agent Teams default to choose how new sessions start. Existing sessions keep their own settings."
   }
 }

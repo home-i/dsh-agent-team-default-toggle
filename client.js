@@ -4,6 +4,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const PACKAGE_NAME = '@local/dsh-agent-team-default-toggle'
+    const ENTRY_ID = 'agent-team-default-toggle'
     const SERVICE_KEY = 'agentTeamDefaultToggle'
     const LOCALE_NAMESPACE = 'agentTeamDefaultToggle'
 
@@ -46,8 +47,12 @@ window.__ModuleLoader__.load({
 
     const dictionaries = {
       en: {
-        title: 'Agent Teams for new Sessions',
-        hint: 'Applies only to new root Sessions and ordinary forks. Existing Sessions are unchanged.',
+        section: 'Agent Teams default',
+        title: 'Enable Agent Teams for new sessions',
+        hint: 'Saves automatically for new root sessions and ordinary forks. Existing sessions stay unchanged.',
+        current: 'To change just one session, open Agent teamwork in the model menu of its root session.',
+        on: 'On',
+        off: 'Off',
         loading: 'Reading the current default…',
         saving: 'Saving the Agent Teams default…',
         loadFailed: 'Could not read the current default.',
@@ -57,97 +62,75 @@ window.__ModuleLoader__.load({
         retrySave: 'Retry save',
       },
       zh: {
-        title: '新会话的智能体团队默认值',
-        hint: '仅影响新建根 Session 和普通分叉，不会更改当前或已有会话。',
+        section: '智能体团队默认设置',
+        title: '新会话默认开启智能体团队协作',
+        hint: '切换后自动保存，只影响之后新建的主会话和普通分叉。已有会话保持原样。',
+        current: '只想调整当前会话？请在主会话的模型菜单中选择「智能体团队协作」。',
+        on: '已开启',
+        off: '已关闭',
         loading: '正在读取当前默认设置…',
         saving: '正在保存智能体团队默认设置…',
         loadFailed: '无法读取当前默认设置。',
         saveFailed: '无法保存智能体团队默认设置。',
-        ownerRequired: '只有 profile 所有者可以更改此设置。',
+        ownerRequired: '只有当前配置的所有者可以更改此设置。',
         retryLoad: '重新读取已保存的设置',
         retrySave: '重试保存',
       },
     }
 
-    function DefaultToggleSetting(props) {
-      const { t, getDefaultEnabled, setDefaultEnabled } = props
-      const [enabled, setEnabled] = React.useState(false)
-      const [loading, setLoading] = React.useState(true)
-      const [ready, setReady] = React.useState(false)
-      const [busy, setBusy] = React.useState(false)
-      const [error, setError] = React.useState('')
-      const [failureKind, setFailureKind] = React.useState('')
-      const [retryEnabled, setRetryEnabled] = React.useState(false)
+    // The settings dialog can cover an already mounted plugin detail page.
+    // Both surfaces share the confirmed value and a single in-flight request.
+    function createPreference(remote) {
+      let snapshot = { phase: 'idle', enabled: undefined }
+      const listeners = new Set()
+      const publish = state => {
+        snapshot = state
+        for (const listener of listeners) listener()
+      }
+      const request = async next => {
+        const { phase, enabled } = snapshot
+        if (phase === 'loading' || phase === 'saving') return
+        const writing = typeof next === 'boolean'
+        if (writing && (enabled === undefined || phase === 'ownerRequired')) return
+        publish({ phase: writing ? 'saving' : 'loading', enabled })
+        let result
+        try {
+          result = writing ? await remote.setDefaultEnabled(next) : await remote.getDefaultEnabled()
+        } catch (error) {
+          result = { ok: false, error }
+        }
+        if (result?.ok && typeof result.value === 'boolean') {
+          publish({ phase: 'ready', enabled: result.value })
+          return
+        }
+        const code = result?.error?.code
+        const denied = code === 'agent-team-default-toggle/owner-required' || code === 'remote-access/denied'
+        publish({
+          phase: denied ? 'ownerRequired' : writing ? 'saveFailed' : 'loadFailed',
+          enabled: writing ? enabled : undefined,
+          retry: next,
+        })
+      }
+      return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        request,
+      }
+    }
+
+    function DefaultToggleSetting({ t, preference }) {
+      const { phase, enabled, retry } = React.useSyncExternalStore(preference.subscribe, preference.getSnapshot)
+      React.useEffect(() => { void preference.request() }, [preference])
       const titleId = React.useId()
       const hintId = React.useId()
-      const active = React.useRef(true)
-
-      const ownerError = result => result?.error?.code === 'agent-team-default-toggle/owner-required'
-
-      const readDefault = React.useCallback(async () => {
-        setLoading(true)
-        setError('')
-        setFailureKind('')
-        try {
-          const result = await getDefaultEnabled()
-          if (!active.current) return
-          if (result.ok) {
-            setEnabled(result.value)
-            setReady(true)
-          } else {
-            setReady(false)
-            const isOwnerError = ownerError(result)
-            setFailureKind(isOwnerError ? 'owner' : 'load')
-            setError(t(isOwnerError ? 'ownerRequired' : 'loadFailed'))
-          }
-        } catch {
-          if (!active.current) return
-          setReady(false)
-          setFailureKind('load')
-          setError(t('loadFailed'))
-        } finally {
-          if (active.current) setLoading(false)
-        }
-      }, [getDefaultEnabled, t])
-
-      React.useEffect(() => {
-        active.current = true
-        void readDefault()
-        return () => { active.current = false }
-      }, [readDefault])
-
-      const saveDefault = React.useCallback(async next => {
-        setBusy(true)
-        setError('')
-        setFailureKind('')
-        try {
-          const result = await setDefaultEnabled(next)
-          if (!active.current) return
-          if (result.ok) {
-            setEnabled(result.value)
-            setReady(true)
-          } else {
-            const isOwnerError = ownerError(result)
-            setFailureKind(isOwnerError ? 'owner' : 'save')
-            if (!isOwnerError) setRetryEnabled(next)
-            setError(t(isOwnerError ? 'ownerRequired' : 'saveFailed'))
-          }
-        } catch {
-          if (!active.current) return
-          setFailureKind('save')
-          setRetryEnabled(next)
-          setError(t('saveFailed'))
-        } finally {
-          if (active.current) setBusy(false)
-        }
-      }, [setDefaultEnabled, t])
-
-      const retry = failureKind === 'save'
-        ? () => { void saveDefault(retryEnabled) }
-        : () => { void readDefault() }
-      const retryLabel = failureKind === 'save' ? t('retrySave') : t('retryLoad')
-      const change = () => { void saveDefault(!enabled) }
-      const switchDisabled = !ready || loading || busy || failureKind === 'owner'
+      const loading = phase === 'idle' || phase === 'loading'
+      const busy = phase === 'saving'
+      const denied = phase === 'ownerRequired'
+      const failed = denied || phase === 'saveFailed' || phase === 'loadFailed'
+      const switchDisabled = loading || busy || denied
 
       return h('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24, padding: '16px 0', minWidth: 0 },
@@ -157,22 +140,26 @@ window.__ModuleLoader__.load({
         h('div', { id: hintId, style: { marginTop: 4, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' } }, t('hint')),
         loading ? h('div', { role: 'status', style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('loading')) : null,
         busy ? h('div', { role: 'status', style: { marginTop: 4, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t('saving')) : null,
-        error ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' } },
-          h('span', { role: 'alert', style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, error),
-          failureKind === 'owner' ? null : h('button', {
-            type: 'button', disabled: loading || busy, onClick: retry,
-            style: { border: 0, padding: 0, background: 'transparent', color: 'var(--dsw-alias-brand-primary)', font: 'inherit', cursor: loading || busy ? 'default' : 'pointer' },
-          }, retryLabel),
+        failed ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' } },
+          h('span', { role: 'alert', style: { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t(phase)),
+          denied ? null : h('button', {
+            type: 'button', onClick: () => { void preference.request(retry) },
+            style: { border: 0, padding: 0, background: 'transparent', color: 'var(--dsw-alias-brand-primary)', font: 'inherit', cursor: 'pointer' },
+          }, t(phase === 'saveFailed' ? 'retrySave' : 'retryLoad')),
         ) : null,
       ),
-      ready ? h('button', {
+      enabled === undefined ? null : h('div', {
+        style: { display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 },
+      },
+      h('span', { 'aria-hidden': true, style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t(enabled ? 'on' : 'off')),
+      h('button', {
         type: 'button',
         role: 'switch',
         'aria-labelledby': titleId,
         'aria-describedby': hintId,
         'aria-checked': enabled,
         disabled: switchDisabled,
-        onClick: change,
+        onClick: () => { void preference.request(!enabled) },
         style: {
           position: 'relative',
           width: 36,
@@ -181,7 +168,7 @@ window.__ModuleLoader__.load({
           flex: '0 0 auto',
           border: '1px solid var(--dsw-alias-border-l1)',
           borderRadius: 999,
-          background: enabled ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
+          background: enabled ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-state-idle-primary)',
           cursor: switchDisabled ? 'default' : 'pointer',
           opacity: switchDisabled ? 0.55 : 1,
           transition: 'background 140ms ease, opacity 140ms ease',
@@ -198,30 +185,52 @@ window.__ModuleLoader__.load({
           background: 'var(--dsw-alias-bg-base)',
           transition: 'left 140ms ease',
         },
-      }),
-      ) : null,
+      }))))
+    }
+
+    function SettingsPage(props) {
+      return h('section', { style: { minWidth: 0, padding: '8px 0', color: 'var(--dsw-alias-label-primary)' } },
+        h('h2', { style: { fontSize: 18, lineHeight: '28px', fontWeight: 500, margin: '0 0 24px' } }, props.t('section')),
+        h('div', { style: {
+          padding: '0 16px', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 14,
+          background: 'var(--dsw-alias-bg-layer-1)',
+        } }, h(DefaultToggleSetting, props)),
+        h('p', { style: { fontSize: 13, lineHeight: '20px', margin: '12px 0', color: 'var(--dsw-alias-label-secondary)' } }, props.t('current')),
       )
     }
 
+    function TeamIcon({ size }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.7, strokeLinecap: 'round', 'aria-hidden': true,
+      },
+      h('circle', { cx: 9, cy: 8, r: 3.5 }),
+      h('path', { d: 'M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.5a3.5 3.5 0 0 1 0 7M17 14.5q4.5 1 4.5 5.5' }))
+    }
+
     return {
+      name: PACKAGE_NAME,
       inject: ['remote', 'slots', 'locale'],
       async apply(ctx) {
         const disposeRemote = await ctx.remote.$mount({ package: PACKAGE_NAME, descriptors })
         ctx.effect(() => disposeRemote, 'agent-team-default-toggle: Remote client')
         ctx.effect(() => ctx.locale.register(LOCALE_NAMESPACE, dictionaries), 'agent-team-default-toggle: locales')
 
-        const remote = ctx.get(`remote.${SERVICE_KEY}`)
-        const getDefaultEnabled = () => remote.getDefaultEnabled()
-        const setDefaultEnabled = enabled => remote.setDefaultEnabled(enabled)
+        const t = ctx.locale.bind(LOCALE_NAMESPACE)
+        const preference = createPreference(ctx.get(`remote.${SERVICE_KEY}`))
+        const fields = { locale: LOCALE_NAMESPACE, inject: () => ({ preference }) }
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          ...fields, name: 'settings.section', id: ENTRY_ID, order: 3, label: () => t('section'),
+        }, SettingsPage))
+        ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon', id: ENTRY_ID,
+        }, TeamIcon))
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config',
-          key: PACKAGE_NAME,
-          locale: LOCALE_NAMESPACE,
-          inject: () => ({
-            getDefaultEnabled,
-            setDefaultEnabled,
-          }),
+          ...fields, name: 'plugins.bundle.config', key: PACKAGE_NAME,
         }, DefaultToggleSetting))
+        ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+          ...fields, name: 'plugins.row.config', key: `${PACKAGE_NAME}#${ENTRY_ID}`,
+        }, props => props.view === 'summary' ? props.t('title') : h(DefaultToggleSetting, props)))
       },
     }
   },
